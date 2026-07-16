@@ -114,9 +114,10 @@ int main(int argc, char *argv[]) {
         }
 
         // Read entire file into a string
-        std::string content(
+        std::string content{
             std::istreambuf_iterator<char>(file),
-            std::istreambuf_iterator<char>());
+            std::istreambuf_iterator<char>()
+        };
 
         // Append tool result to conversation
         messages.push_back({
