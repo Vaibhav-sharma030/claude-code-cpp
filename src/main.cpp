@@ -73,6 +73,23 @@ int main(int argc, char *argv[]) {
                         {"required", json::array({"file_path", "content"})}
                     }}
                 }}
+            } , 
+            {
+                {"type", "function"},
+                {"function", {
+                    {"name", "Bash"},
+                    {"description", "Execute a shell command"},
+                    {"parameters", {
+                        {"type", "object"},
+                        {"properties", {
+                            {"command", {
+                                {"type", "string"},
+                                {"description", "The command to execute"}
+                            }}
+                        }},
+                        {"required", json::array({"command"})}
+                    }}
+                }}
             }
         });
 
@@ -112,7 +129,7 @@ int main(int argc, char *argv[]) {
         const std::string function_name =
             function["name"].get<std::string>();
 
-        if (function_name != "Read" && function_name != "Write") {
+        if (function_name != "Read" && function_name != "Write" && function_name != "Bash") {
             std::cerr << "Unsupported tool: "
                       << function_name << std::endl;
             return 1;
@@ -170,6 +187,38 @@ int main(int argc, char *argv[]) {
                 {"role", "tool"},
                 {"tool_call_id", tool_call["id"].get<std::string>()},
                 {"content", content},
+            });
+        }
+
+        else if(function_name == "Bash"){
+            // Parse JSON arguments
+            json arguments = json::parse(function["arguments"].get<std::string>());
+
+            const std::string command = arguments["command"].get<std::string>();
+
+            std::string full_command = command + " 2>&1";
+
+            // execute the command
+            FILE* pipe = popen(full_command.c_str(), "r");
+
+            if (!pipe) {
+                std::cerr << "Failed to execute command\n";
+                return 1;
+            }
+
+            char buffer[256];
+            std::string output;
+
+            while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+                output += buffer;
+            }
+
+            pclose(pipe);
+
+            messages.push_back({
+                {"role", "tool"},
+                {"tool_call_id", tool_call["id"].get<std::string>()},
+                {"content", output},
             });
         }
 
