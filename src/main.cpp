@@ -3,7 +3,7 @@
 #include <string>
 
 #include <cpr/cpr.h>
-#include "tools/tools.hpp"
+#include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
 
@@ -35,7 +35,25 @@ int main(int argc, char *argv[]) {
 
   json messages = json::array({{{"role", "user"}, {"content", prompt}}});
 
-  json tools = tools::get();
+  json tools = json::array({
+            {
+                {"type", "function"},
+                {"function", {
+                    {"name", "Read"},
+                    {"description", "Read and return the contents of a file"},
+                    {"parameters", {
+                        {"type", "object"},
+                        {"properties", {
+                            {"file_path", {
+                                {"type", "string"},
+                                {"description", "The path to the file to read"}
+                            }}
+                        }},
+                        {"required", json::array({"file_path"})}
+                    }}
+                }}
+            }
+        });
 
   while (true) {
     json request_body{
@@ -67,9 +85,40 @@ int main(int argc, char *argv[]) {
 
     if (!message["tool_calls"].empty()) {
       for (const auto &tool_call : message["tool_calls"]) {
+
         const auto &function = tool_call["function"];
-        auto content = tools::execute(function["name"].get<std::string>(),
-                                      function["arguments"].get<std::string>());
+
+        const std::string function_name =
+            function["name"].get<std::string>();
+
+        if (function_name != "Read") {
+            std::cerr << "Unsupported tool: "
+                      << function_name << std::endl;
+            return 1;
+        }
+
+        // Parse JSON arguments
+        json arguments =
+            json::parse(function["arguments"].get<std::string>());
+
+        const std::string file_path =
+            arguments["file_path"].get<std::string>();
+
+        // Open file
+        std::ifstream file(file_path);
+
+        if (!file) {
+            std::cerr << "Could not read file: "
+                      << file_path << std::endl;
+            return 1;
+        }
+
+        // Read entire file into a string
+        std::string content(
+            std::istreambuf_iterator<char>(file),
+            std::istreambuf_iterator<char>());
+
+        // Append tool result to conversation
         messages.push_back({
             {"role", "tool"},
             {"tool_call_id", tool_call["id"].get<std::string>()},
@@ -80,7 +129,11 @@ int main(int argc, char *argv[]) {
       std::cout << message["content"].get<std::string>();
       break;
     }
+
   }
 
   return 0;
+
 }
+
+  
