@@ -81,6 +81,33 @@ int main(int argc, char* argv[]) {
     // You can use print statements as follows for debugging, they'll be visible when running tests.
     std::cerr << "Logs from your program will appear here!" << std::endl;
 
+    const json &message = result["choices"][0]["message"];
+
+    if (message.contains("tool_calls") && !message["tool_calls"].empty()) {
+        const json &tool_call = message["tool_calls"][0];
+        const std::string function_name =
+            tool_call["function"]["name"].get<std::string>();
+
+        if (function_name != "Read") {
+        std::cerr << "Unsupported tool call: " << function_name << std::endl;
+        return 1;
+        }
+
+        json arguments =
+            json::parse(tool_call["function"]["arguments"].get<std::string>());
+        const std::string file_path = arguments["file_path"].get<std::string>();
+
+        std::ifstream file(file_path);
+        if (!file) {
+        std::cerr << "Could not read file: " << file_path << std::endl;
+        return 1;
+        }
+
+        std::cout << std::string(std::istreambuf_iterator<char>(file),
+                                std::istreambuf_iterator<char>());
+        return 0;
+    }
+
     // TODO: Uncomment the line below to pass the first stage
     std::cout << result["choices"][0]["message"]["content"].get<std::string>();
 
