@@ -52,6 +52,27 @@ int main(int argc, char *argv[]) {
                         {"required", json::array({"file_path"})}
                     }}
                 }}
+            } ,
+            {
+                {"type", "function"},
+                {"function", {
+                    {"name", "Write"},
+                    {"description", "Write content to a file"},
+                    {"parameters", {
+                        {"type", "object"},
+                        {"properties", {
+                            {"file_path", {
+                                {"type", "string"},
+                                {"description", "The path to the file to write"}
+                            }},
+                            {"content", {
+                                {"type", "string"},
+                                {"description", "The content to write to the file"}
+                            }}
+                        }},
+                        {"required", json::array({"file_path", "content"})}
+                    }}
+                }}
             }
         });
 
@@ -83,7 +104,7 @@ int main(int argc, char *argv[]) {
     auto message = result["choices"][0]["message"];
     messages.push_back(message);
 
-    if (!message["tool_calls"].empty()) {
+    if (message.contains("tool_calls") && !message["tool_calls"].empty()) {
       for (const auto &tool_call : message["tool_calls"]) {
 
         const auto &function = tool_call["function"];
@@ -91,40 +112,67 @@ int main(int argc, char *argv[]) {
         const std::string function_name =
             function["name"].get<std::string>();
 
-        if (function_name != "Read") {
+        if (function_name != "Read" && function_name != "Write") {
             std::cerr << "Unsupported tool: "
                       << function_name << std::endl;
             return 1;
         }
 
-        // Parse JSON arguments
-        json arguments =
-            json::parse(function["arguments"].get<std::string>());
+        if(function_name == "Read"){
+            // Parse JSON arguments
+            json arguments = json::parse(function["arguments"].get<std::string>());
 
-        const std::string file_path =
-            arguments["file_path"].get<std::string>();
+            const std::string file_path = arguments["file_path"].get<std::string>();
 
-        // Open file
-        std::ifstream file(file_path);
+            // Open file
+            std::ifstream file(file_path);
 
-        if (!file) {
-            std::cerr << "Could not read file: "
-                      << file_path << std::endl;
-            return 1;
+            if (!file) {
+                std::cerr << "Could not read file: " << file_path << std::endl;
+                return 1;
+            }
+
+            // Read entire file into a string
+            std::string content{
+                std::istreambuf_iterator<char>(file),
+                std::istreambuf_iterator<char>()
+            };
+
+            // Append tool result to conversation
+            messages.push_back({
+                {"role", "tool"},
+                {"tool_call_id", tool_call["id"].get<std::string>()},
+                {"content", content},
+            });
         }
 
-        // Read entire file into a string
-        std::string content{
-            std::istreambuf_iterator<char>(file),
-            std::istreambuf_iterator<char>()
-        };
+        else if(function_name == "Write"){
+            // Parse JSON arguments
+            json arguments = json::parse(function["arguments"].get<std::string>());
 
-        // Append tool result to conversation
-        messages.push_back({
-            {"role", "tool"},
-            {"tool_call_id", tool_call["id"].get<std::string>()},
-            {"content", content},
-        });
+            const std::string file_path = arguments["file_path"].get<std::string>();
+
+            const std::string content = arguments["content"].get<std::string>();
+
+            // outputs the file (if file not present , its created automatically . if presnet , is overwritten !!)
+            std::ofstream file(file_path);
+
+            if (!file) {
+                std::cerr << "Could not write file: " << file_path << std::endl;
+                return 1;
+            }
+
+            // inserts the content in the file
+            file << content;
+
+            // Append tool result to conversation
+            messages.push_back({
+                {"role", "tool"},
+                {"tool_call_id", tool_call["id"].get<std::string>()},
+                {"content", content},
+            });
+        }
+
       }
     } else {
       std::cout << message["content"].get<std::string>();
